@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_macro_chit_calculator",
+  "source_file": "Chit_calculator.sas",
+  "source_blob_sha": "ce541abefc3a53e77fea13422ef56183629bdf7a",
+  "source_commit": "97ad33d355ebce41fa2e99869369caa7b85d266f",
+  "notes": "Chit fund calculator macro run with the repo's own call (150000 over 12 months, 12% rate, 3% commission); script.sas is a byte-identical copy, autoexec only caps rows."
+}
