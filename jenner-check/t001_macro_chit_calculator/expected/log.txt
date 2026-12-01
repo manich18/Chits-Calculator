@@ -1,0 +1,687 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3
+4          options symbolgen mprint nofmterr;
+5          option validvarname = upcase;
+NOTE: Option VALIDVARNAME changed to UPCASE.
+6
+7
+8          proc format;
+9          value $ chit_members
+10         "person1"="A" /**person1, who lifts chit value amount first**/
+11         "person2"="B" /**person2, who lifts chit value amount in 2nd cycle**/
+12         "person3"="C" /**person3, who lifts chit value amount in 3rd cycle**/
+13         "person4"="D"
+14         "person5"="E"
+15         "person6"="F"
+16         "person7"="G"
+17         "person8"="H"
+18         "person9"="I"
+19         "person10"="J"
+20         "person11"="K"
+21         "person12"="L"
+22         ;
+23         run;
+NOTE: PROC FORMAT library=WORK
+
+NOTE: FORMAT $chit_members defined (12 ranges).
+24
+25         %macro chit_calculator(chit_value=,chit_duration=,chit_rate_of_intrest=,chit_orgnsr_commission_pct=,chit_start_date=);
+26
+27         %let chit_value=&chit_value;
+28         %put &=chit_value;
+29
+30         %let chit_duration=&chit_duration;/*****Duration in Months****/
+31         %put &=chit_duration;
+32
+33         %let chit_members=&chit_duration;/****Duration equal to number of subscribers/investors****/
+34         %put &=chit_members;
+35
+36         %let monthly_chit_value=%eval(&chit_value/&chit_duration);
+37         %put &=monthly_chit_value;
+38
+39         %let chit_rate_of_intrest=&chit_rate_of_intrest;/******1RS=12%**********/
+40         %put &=chit_rate_of_intrest;
+41
+42         %let monthly_intrest=%sysevalf(&chit_value*1/12*&chit_rate_of_intrest/100);
+43         %put &=monthly_intrest;
+44
+45         %let chit_orgnsr_commission_pct=&chit_orgnsr_commission_pct;
+46         %put &=chit_orgnsr_commission_pct;
+47
+48         %let subscr_paid_as_comission=%sysevalf(&chit_value*&chit_orgnsr_commission_pct/100);
+49         %put &=subscr_paid_as_comission;
+50
+51         %let chit_start_date=&chit_start_date;
+52         %put &=chit_start_date;
+53
+54         /****Chit Details*************************/
+55         data chit_info;
+56         	length Chit_Details $200.;
+57         	Chit_Details="chit_value=&chit_value";
+58         	output;
+59         	Chit_Details="monthly_chit_value=&monthly_chit_value";
+60         	output;
+61         	Chit_Details="chit_duration=&chit_duration";
+62         	output;
+63         	Chit_Details="chit_members=&chit_members";
+64         	output;
+65         	Chit_Details="chit_rate_of_intrest=&chit_rate_of_intrest"||"%";
+66         	output;
+67         	Chit_Details="monthly_intrest=&monthly_intrest";
+68         	output;
+69         	Chit_Details="chit_orgnsr_commission_pct=&chit_orgnsr_commission_pct";
+70         	output;
+71         	Chit_Details="subscr_paid_as_comission=&subscr_paid_as_comission";
+72         	output;
+73         	Chit_Details=cats("chit_start_date=",&chit_start_date);
+74         	output;
+75         run;
+76
+77
+78
+79
+80         /****Summary of Chit*********************/
+81         data chit_summary;
+82
+83         	do nth_cycle= 1 to &chit_duration;
+84
+85         	     chit_mon_year=put(intnx("month",&chit_start_date.d,nth_cycle-1),monyy7.);
+86
+87         		subscriber_names=put(strip(cats("person",nth_cycle)),$chit_members.);
+88
+89         		intr_accru_at_chit_collector=(&monthly_intrest*(nth_cycle-1));
+90
+91         		Paid_this_intrest_to=catx(" ","chit organiser gives this",intr_accru_at_chit_collector,"Rs as intrest to",put(subscriber_names,$chit_members.),"in cycle",nth_cycle);
+92
+93         		subscriber_receive_this_amount=(&chit_value-&subscr_paid_as_comission)+(&monthly_intrest*(nth_cycle-1));
+94
+95         		subscri_recei_thi_amnt_calcu=cats(&chit_value,"-",&subscr_paid_as_comission,"+","(",&monthly_intrest,"*",nth_cycle-1,")","=",subscriber_receive_this_amount);
+96
+97         		k=&chit_duration-nth_cycle;
+98
+99         		tot_amt_paid_by_subscriber=(&chit_value+(k*&monthly_intrest));
+100
+101        		tot_amt_paid_by_subscri_calc=cats(&chit_value,"+","(",k,"*",&monthly_intrest,")","=",tot_amt_paid_by_subscriber);
+102
+103        		net_profit_loss_in_chit=subscriber_receive_this_amount-tot_amt_paid_by_subscriber;
+104
+105        		accured_chit_maintainer_comiss=(&subscr_paid_as_comission*nth_cycle);
+106
+107        		subsc_lens_recivd_amnt_out_18pt=subscriber_receive_this_amount+(subscriber_receive_this_amount*0.18*k/12);
+108
+109        		subsc_lens_recivd_amnt_out_24pt=subscriber_receive_this_amount+(subscriber_receive_this_amount*0.24*k/12);
+110
+111        		net_18pt_intrest=subsc_lens_recivd_amnt_out_18pt-subscriber_receive_this_amount;
+112
+113        		net_24pt_intrest=subsc_lens_recivd_amnt_out_24pt-subscriber_receive_this_amount;
+114
+115        		net_18pt_profit=net_18pt_intrest+net_profit_loss_in_chit;
+116
+117        		net_24pt_profit=net_24pt_intrest+net_profit_loss_in_chit;
+118        		output;
+119        	end;
+120        drop k;
+121        run;
+122
+123        proc export data=chit_info
+124                    outfile="%sysfunc(getoption(sasuser))/Chit_calculator.xlsx"
+125                    dbms=xlsx
+126                    replace;
+127                    sheet="Chit Information";
+128        run;
+129
+130        proc export data=chit_summary
+131                    outfile="%sysfunc(getoption(sasuser))/Chit_calculator.xlsx"
+132                    dbms=xlsx
+133                    replace;
+134                    sheet="Chit Summary";
+135        run;
+136
+137
+138        	%do i=1 %to &chit_members;
+139        		data person&i;
+140        			name=put("person&i",$chit_members.);
+141        				do nth_cycle=1 to &chit_duration;
+142        					if nth_cycle>&i then chit_month_contrib=(&monthly_chit_value+&monthly_intrest);
+143        					else chit_month_contrib=&monthly_chit_value;
+144        				accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+145        				output;
+146        				end;
+147        		run;
+148
+149        		proc export data=person&i
+150                    outfile="%sysfunc(getoption(sasuser))/Chit_calculator.xlsx"
+151                    dbms=xlsx
+152                    replace;
+153                    sheet="person&i";
+154        		run;
+155        	%end;
+156
+157
+158        %mend chit_calculator;
+159
+160        %chit_calculator(chit_value=150000,
+161                         chit_duration=12, /*****Duration in Months****/
+162                         chit_rate_of_intrest=12, /******1RS=12%**********/
+163                         chit_orgnsr_commission_pct=3,
+164                         chit_start_date="01JAN2023" /**Date in Date9 Format:ddmmmyyy**/
+165        					)
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+SYMBOLGEN:  Macro variable CHIT_START_DATE resolves to "01JAN2023"
+SYMBOLGEN:  Macro variable CHIT_START_DATE resolves to "01JAN2023"
+SYMBOLGEN:  Macro variable CHIT_MEMBERS resolves to 12
+SYMBOLGEN:  Macro variable CHIT_MEMBERS resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 1
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 2
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 3
+SYMBOLGEN:  Macro variable I resolves to 4
+SYMBOLGEN:  Macro variable I resolves to 4
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 4
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 4
+SYMBOLGEN:  Macro variable I resolves to 4
+SYMBOLGEN:  Macro variable I resolves to 5
+SYMBOLGEN:  Macro variable I resolves to 5
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 5
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 5
+SYMBOLGEN:  Macro variable I resolves to 5
+SYMBOLGEN:  Macro variable I resolves to 6
+SYMBOLGEN:  Macro variable I resolves to 6
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 6
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 6
+SYMBOLGEN:  Macro variable I resolves to 6
+SYMBOLGEN:  Macro variable I resolves to 7
+SYMBOLGEN:  Macro variable I resolves to 7
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 7
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 7
+SYMBOLGEN:  Macro variable I resolves to 7
+SYMBOLGEN:  Macro variable I resolves to 8
+SYMBOLGEN:  Macro variable I resolves to 8
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 8
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 8
+SYMBOLGEN:  Macro variable I resolves to 8
+SYMBOLGEN:  Macro variable I resolves to 9
+SYMBOLGEN:  Macro variable I resolves to 9
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 9
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 9
+SYMBOLGEN:  Macro variable I resolves to 9
+SYMBOLGEN:  Macro variable I resolves to 10
+SYMBOLGEN:  Macro variable I resolves to 10
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 10
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 10
+SYMBOLGEN:  Macro variable I resolves to 10
+SYMBOLGEN:  Macro variable I resolves to 11
+SYMBOLGEN:  Macro variable I resolves to 11
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 11
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 11
+SYMBOLGEN:  Macro variable I resolves to 11
+SYMBOLGEN:  Macro variable I resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 12
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 12
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable I resolves to 12
+SYMBOLGEN:  Macro variable I resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+CHIT_VALUE=150000
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+CHIT_DURATION=12
+SYMBOLGEN:  Macro variable CHIT_MEMBERS resolves to 12
+CHIT_MEMBERS=12
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+MONTHLY_CHIT_VALUE=12500
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+CHIT_RATE_OF_INTREST=12
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+MONTHLY_INTREST=1500
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+CHIT_ORGNSR_COMMISSION_PCT=3
+SYMBOLGEN:  Macro variable SUBSCR_PAID_AS_COMISSION resolves to 4500
+SUBSCR_PAID_AS_COMISSION=4500
+SYMBOLGEN:  Macro variable CHIT_START_DATE resolves to "01JAN2023"
+CHIT_START_DATE="01JAN2023"
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable MONTHLY_CHIT_VALUE resolves to 12500
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_MEMBERS resolves to 12
+SYMBOLGEN:  Macro variable CHIT_RATE_OF_INTREST resolves to 12
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable CHIT_ORGNSR_COMMISSION_PCT resolves to 3
+SYMBOLGEN:  Macro variable SUBSCR_PAID_AS_COMISSION resolves to 4500
+SYMBOLGEN:  Macro variable CHIT_START_DATE resolves to "01JAN2023"
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_START_DATE resolves to "01JAN2023"
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable SUBSCR_PAID_AS_COMISSION resolves to 4500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable SUBSCR_PAID_AS_COMISSION resolves to 4500
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable CHIT_DURATION resolves to 12
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable CHIT_VALUE resolves to 150000
+SYMBOLGEN:  Macro variable MONTHLY_INTREST resolves to 1500
+SYMBOLGEN:  Macro variable SUBSCR_PAID_AS_COMISSION resolves to 4500
+MPRINT(CHIT_CALCULATOR):   data chit_info;
+MPRINT(CHIT_CALCULATOR):   length Chit_Details $200.;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="chit_value=150000";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="monthly_chit_value=12500";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="chit_duration=12";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="chit_members=12";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="chit_rate_of_intrest=12"||"%";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="monthly_intrest=1500";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="chit_orgnsr_commission_pct=3";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details="subscr_paid_as_comission=4500";
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   Chit_Details=cats("chit_start_date=","01JAN2023");
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data chit_summary;
+MPRINT(CHIT_CALCULATOR):   do nth_cycle= 1 to 12;
+MPRINT(CHIT_CALCULATOR):   chit_mon_year=put(intnx("month","01JAN2023"d,nth_cycle-1),monyy7.);
+MPRINT(CHIT_CALCULATOR):   subscriber_names=put(strip(cats("person",nth_cycle)),$chit_members.);
+MPRINT(CHIT_CALCULATOR):   intr_accru_at_chit_collector=(1500*(nth_cycle-1));
+MPRINT(CHIT_CALCULATOR):   Paid_this_intrest_to=catx(" ","chit organiser gives this",intr_accru_at_chit_collector,"Rs as intrest to",put(subscriber_names,$chit_members.),"in cycle",nth_cycle);
+MPRINT(CHIT_CALCULATOR):   subscriber_receive_this_amount=(150000-4500)+(1500*(nth_cycle-1));
+MPRINT(CHIT_CALCULATOR):   subscri_recei_thi_amnt_calcu=cats(150000,"-",4500,"+","(",1500,"*",nth_cycle-1,")","=",subscriber_receive_this_amount);
+MPRINT(CHIT_CALCULATOR):   k=12-nth_cycle;
+MPRINT(CHIT_CALCULATOR):   tot_amt_paid_by_subscriber=(150000+(k*1500));
+MPRINT(CHIT_CALCULATOR):   tot_amt_paid_by_subscri_calc=cats(150000,"+","(",k,"*",1500,")","=",tot_amt_paid_by_subscriber);
+MPRINT(CHIT_CALCULATOR):   net_profit_loss_in_chit=subscriber_receive_this_amount-tot_amt_paid_by_subscriber;
+MPRINT(CHIT_CALCULATOR):   accured_chit_maintainer_comiss=(4500*nth_cycle);
+MPRINT(CHIT_CALCULATOR):   subsc_lens_recivd_amnt_out_18pt=subscriber_receive_this_amount+(subscriber_receive_this_amount*0.18*k/12);
+MPRINT(CHIT_CALCULATOR):   subsc_lens_recivd_amnt_out_24pt=subscriber_receive_this_amount+(subscriber_receive_this_amount*0.24*k/12);
+MPRINT(CHIT_CALCULATOR):   net_18pt_intrest=subsc_lens_recivd_amnt_out_18pt-subscriber_receive_this_amount;
+MPRINT(CHIT_CALCULATOR):   net_24pt_intrest=subsc_lens_recivd_amnt_out_24pt-subscriber_receive_this_amount;
+MPRINT(CHIT_CALCULATOR):   net_18pt_profit=net_18pt_intrest+net_profit_loss_in_chit;
+MPRINT(CHIT_CALCULATOR):   net_24pt_profit=net_24pt_intrest+net_profit_loss_in_chit;
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   drop k;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=chit_info outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="Chit Information";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=chit_summary outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="Chit Summary";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person1;
+MPRINT(CHIT_CALCULATOR):   name=put("person1",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>1 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person1 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person1";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person2;
+MPRINT(CHIT_CALCULATOR):   name=put("person2",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>2 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person2 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person2";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person3;
+MPRINT(CHIT_CALCULATOR):   name=put("person3",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>3 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person3 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person3";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person4;
+MPRINT(CHIT_CALCULATOR):   name=put("person4",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>4 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person4 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person4";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person5;
+MPRINT(CHIT_CALCULATOR):   name=put("person5",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>5 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person5 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person5";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person6;
+MPRINT(CHIT_CALCULATOR):   name=put("person6",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>6 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person6 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person6";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person7;
+MPRINT(CHIT_CALCULATOR):   name=put("person7",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>7 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person7 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person7";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person8;
+MPRINT(CHIT_CALCULATOR):   name=put("person8",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>8 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person8 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person8";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person9;
+MPRINT(CHIT_CALCULATOR):   name=put("person9",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>9 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person9 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person9";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person10;
+MPRINT(CHIT_CALCULATOR):   name=put("person10",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>10 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person10 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person10";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person11;
+MPRINT(CHIT_CALCULATOR):   name=put("person11",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>11 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person11 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person11";
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   data person12;
+MPRINT(CHIT_CALCULATOR):   name=put("person12",$chit_members.);
+MPRINT(CHIT_CALCULATOR):   do nth_cycle=1 to 12;
+MPRINT(CHIT_CALCULATOR):   if nth_cycle>12 then chit_month_contrib=(12500+1500);
+MPRINT(CHIT_CALCULATOR):   else chit_month_contrib=12500;
+MPRINT(CHIT_CALCULATOR):   accrue_chit_month_contrib=sum(accrue_chit_month_contrib,chit_month_contrib);
+MPRINT(CHIT_CALCULATOR):   output;
+MPRINT(CHIT_CALCULATOR):   end;
+MPRINT(CHIT_CALCULATOR):   run;
+MPRINT(CHIT_CALCULATOR):   proc export data=person12 outfile="./jenuser/Chit_calculator.xlsx" dbms=xlsx replace;
+MPRINT(CHIT_CALCULATOR):   sheet="person12";
+MPRINT(CHIT_CALCULATOR):   run;
+NOTE: DATA WORK.CHIT_INFO
+
+
+NOTE: The data set WORK.CHIT_INFO has 9 observations and 1 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: DATA WORK.CHIT_SUMMARY
+
+
+NOTE: The data set WORK.CHIT_SUMMARY has 12 observations and 17 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.CHIT_INFO outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 9 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: PROC EXPORT data=WORK.CHIT_SUMMARY outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON1
+
+
+NOTE: The data set WORK.PERSON1 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON1 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON2
+
+
+NOTE: The data set WORK.PERSON2 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON2 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON3
+
+
+NOTE: The data set WORK.PERSON3 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON3 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON4
+
+
+NOTE: The data set WORK.PERSON4 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON4 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON5
+
+
+NOTE: The data set WORK.PERSON5 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON5 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON6
+
+
+NOTE: The data set WORK.PERSON6 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON6 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON7
+
+
+NOTE: The data set WORK.PERSON7 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON7 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON8
+
+
+NOTE: The data set WORK.PERSON8 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON8 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON9
+
+
+NOTE: The data set WORK.PERSON9 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON9 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON10
+
+
+NOTE: The data set WORK.PERSON10 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON10 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON11
+
+
+NOTE: The data set WORK.PERSON11 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON11 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+NOTE: DATA WORK.PERSON12
+
+
+NOTE: The data set WORK.PERSON12 has 12 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC EXPORT data=WORK.PERSON12 outfile=./jenuser/Chit_calculator.xlsx
+
+NOTE: Exported 12 rows to ./jenuser/Chit_calculator.xlsx.
+166
+167
+168
+169
+170
+171
+172
